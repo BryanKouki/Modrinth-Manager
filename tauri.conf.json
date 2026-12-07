@@ -1,0 +1,15 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Modrinth Collection Downloader",
+  "version": "2.0.0",
+  "identifier": "com.bryankouki.modrinthcollectiondownloader",
+  "build": { "frontendDist": "ui" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      { "title": "Modrinth Collection Downloader", "width": 760, "height": 880, "minWidth": 560, "minHeight": 560, "theme": "Dark", "backgroundColor": "#16181c" }
+    ],
+    "security": { "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost" }
+  },
+  "bundle": { "active": false, "icon": ["icons/icon.ico", "icons/icon.png"] }
+}

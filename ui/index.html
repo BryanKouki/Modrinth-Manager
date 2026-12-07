@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Modrinth Collection Downloader</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>Modrinth Collection Downloader</h1>
+    <div class="row">
+      <button type="button" class="ghost" id="lang">PT</button>
+      <button type="button" class="ghost" id="guide-open" data-t="guide">Guide</button>
+    </div>
+  </header>
+
+  <form id="form" novalidate>
+    <fieldset id="inputs">
+      <section>
+        <label for="collection" data-t="collection">Collection ID or URL</label>
+        <div class="row">
+          <input id="collection" placeholder="N6yU1DBr" autocomplete="off" spellcheck="false">
+          <button type="button" id="load" data-t="load">Load items</button>
+        </div>
+        <div id="picker" hidden>
+          <div class="row">
+            <input type="search" id="filter" data-p="filter">
+            <button type="button" class="ghost" id="all" data-t="all">All</button>
+            <button type="button" class="ghost" id="none" data-t="none">None</button>
+          </div>
+          <ul id="items"></ul>
+          <p class="hint" id="count"></p>
+        </div>
+      </section>
+
+      <section>
+        <div class="columns">
+          <div>
+            <label for="version" data-t="version">Minecraft version</label>
+            <input id="version" list="versions" autocomplete="off" placeholder="1.21.1">
+            <datalist id="versions"></datalist>
+          </div>
+          <div>
+            <label for="loader">Loader</label>
+            <input id="loader" list="loaders" autocomplete="off" value="fabric">
+            <datalist id="loaders"></datalist>
+          </div>
+        </div>
+        <div class="checks">
+          <label><input type="checkbox" id="mods" checked><span data-t="mods">Mods, plugins and datapacks</span></label>
+          <label><input type="checkbox" id="resourcepacks" checked><span data-t="resourcepacks">Resource packs</span></label>
+          <label><input type="checkbox" id="shaders" checked><span data-t="shaders">Shaders</span></label>
+        </div>
+        <div class="checks stacked">
+          <label><input type="checkbox" id="dependencies" checked><span data-t="dependencies">Download required dependencies</span></label>
+          <label><input type="checkbox" id="stable" checked><span data-t="stable">Prefer stable releases</span></label>
+        </div>
+      </section>
+
+      <section>
+        <div class="segmented" role="radiogroup" data-a="saveAs">
+          <label><input type="radio" name="mode" value="folder" checked><span data-t="folder">Folder</span></label>
+          <label><input type="radio" name="mode" value="zip"><span>.zip</span></label>
+          <label><input type="radio" name="mode" value="mrpack"><span>.mrpack</span></label>
+        </div>
+        <p class="hint" id="mrpack-hint" data-t="mrpackHint" hidden></p>
+        <div class="row">
+          <button type="button" id="choose" data-t="choose">Choose folder</button>
+          <output id="destination"></output>
+        </div>
+      </section>
+    </fieldset>
+
+    <p id="error" role="alert" hidden></p>
+    <div class="row">
+      <button class="primary" id="start" data-t="download">Download</button>
+      <button type="button" id="cancel" data-t="cancel" hidden>Cancel</button>
+    </div>
+    <progress id="progress" max="1" value="0" hidden></progress>
+  </form>
+
+  <section id="result" aria-live="polite" hidden>
+    <h2 id="result-title"></h2>
+    <p id="summary"></p>
+    <p class="hint" id="output"></p>
+    <ul id="problems"></ul>
+  </section>
+
+  <details id="log-box">
+    <summary data-t="log">Activity log</summary>
+    <ol id="log"></ol>
+  </details>
+
+  <footer>v2.0.0, BryanKouki. <span data-t="powered">Powered by the Modrinth API.</span></footer>
+</main>
+
+<dialog id="guide">
+  <p data-t="guideText"></p>
+  <form method="dialog"><button data-t="close">Close</button></form>
+</dialog>
+<script src="app.js"></script>
+</body>
+</html>
