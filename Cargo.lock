@@ -2248,7 +2248,7 @@ dependencies = [
 
 [[package]]
 name = "modrinth-collection-downloader"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "futures-util",
  "reqwest 0.12.28",
@@ -2259,6 +2259,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tokio",
+ "toml",
  "zip",
 ]
 

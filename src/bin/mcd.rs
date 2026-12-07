@@ -16,6 +16,8 @@ const HELP: &str = "mcd - download a public Modrinth collection
       --exclude <a,b>         project IDs or slugs to leave out
       --select                choose items to exclude interactively
       --list-items            list the items and exit
+      --check                 only check which items have a version for -v / -l
+      --doctor <folder>       crash check: find mod problems in a game folder and explain the last crash
       --workers <n>           parallel downloads (default: 8)
       --lang <en|pt>
   -y, --yes                   no confirmation
@@ -31,16 +33,23 @@ fn ask(question: &str) -> String {
 
 #[tokio::main]
 async fn main() {
-    if let Err(e) = cli().await {
+    // Started without arguments (e.g. double-clicked): keep the console open at the end.
+    let interactive = std::env::args().len() == 1;
+    let result = cli().await;
+    if let Err(e) = &result {
         eprintln!("{e}");
-        std::process::exit(1);
     }
+    if interactive {
+        ask("\nPress Enter to close");
+    }
+    std::process::exit(result.is_err() as i32);
 }
 
 async fn cli() -> Result<(), String> {
     let mut o = Options { destination: ".".into(), ..Default::default() };
-    let (mut list, mut select, mut yes) = (false, false, false);
+    let (mut list, mut select, mut yes, mut check) = (false, false, false, false);
     let mut exclude: Vec<String> = Vec::new();
+    let mut doctor: Option<String> = None;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         let mut value = || args.next().ok_or(format!("{arg} needs a value"));
@@ -65,6 +74,8 @@ async fn cli() -> Result<(), String> {
             "--allow-beta" => o.prefer_stable = false,
             "--list-items" => list = true,
             "--select" => select = true,
+            "--check" => check = true,
+            "--doctor" => doctor = Some(value()?),
             "-y" | "--yes" => yes = true,
             "--version" => return Ok(println!("{}", env!("CARGO_PKG_VERSION"))),
             "-h" | "--help" => return Ok(println!("{HELP}")),
@@ -72,6 +83,9 @@ async fn cli() -> Result<(), String> {
         }
     }
     let l = o.lang;
+    if let Some(folder) = doctor {
+        return crash_check(&folder, l);
+    }
     if o.collection.is_empty() {
         o.collection = ask(l.t("Collection ID or URL", "ID ou URL da coleção"));
     }
@@ -104,6 +118,22 @@ async fn cli() -> Result<(), String> {
     if o.mc_version.is_empty() || o.loader.is_empty() {
         return Err(l.t("Version and loader are required.", "Versão e loader são obrigatórios.").into());
     }
+    if check {
+        let target = format!("Minecraft {} / {}", o.mc_version, o.loader);
+        let report = core::check(o).await?;
+        let total = report.success.len() + report.incompatible.len() + report.failed.len();
+        println!("{target}: {} {} {total} {}", report.success.len(), l.t("of", "de"), l.t("available", "disponíveis"));
+        for p in &report.incompatible {
+            println!("  - {}", p.name);
+        }
+        for p in &report.failed {
+            println!("  - {}: {}", p.name, p.reason);
+        }
+        return match report.incompatible.len() + report.failed.len() {
+            0 => Ok(()),
+            _ => Err(l.t("Not everything is available.", "Nem tudo está disponível.").into()),
+        };
+    }
     if !yes && !matches!(ask(l.t("Download? [y/N]", "Baixar? [s/N]")).to_lowercase().as_str(), "y" | "s") {
         return Ok(());
     }
@@ -126,4 +156,42 @@ async fn cli() -> Result<(), String> {
         println!("  - {}: {}", p.name, p.reason);
     }
     if report.failed.is_empty() { Ok(()) } else { Err(l.t("Some items failed.", "Alguns itens falharam.").into()) }
+}
+
+fn crash_check(folder: &str, l: Lang) -> Result<(), String> {
+    let d = core::doctor::diagnose(std::path::Path::new(folder), l)?;
+    let minecraft = match (d.minecraft.is_empty(), d.minecraft_guessed) {
+        (true, _) => String::new(),
+        (false, true) => format!("Minecraft {}?", d.minecraft),
+        (false, false) => format!("Minecraft {}", d.minecraft),
+    };
+    let game = [format!("{} {}", d.loader, d.loader_version).trim().to_string(), minecraft, format!("{} mods", d.mods)];
+    println!("{}\n", game.iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(", "));
+
+    println!("{}", l.t("Before playing:", "Antes de jogar:"));
+    if d.problems.is_empty() {
+        println!("  {}", l.t("No problems found in the mods.", "Nenhum problema encontrado nos mods."));
+    }
+    for f in &d.problems {
+        let tag = if f.level == "error" { l.t("error", "erro") } else { l.t("warning", "aviso") };
+        println!("  [{tag}] {}", f.text);
+    }
+
+    match &d.crash {
+        None => println!("\n{}", l.t("No crash found in the logs.", "Nenhum crash encontrado nos logs.")),
+        Some(c) => {
+            println!("\n{} {}", l.t("Last crash:", "Último crash:"), c.file);
+            if c.old {
+                println!("  {}", l.t("(from before the last launch)", "(de antes da última vez que o jogo abriu)"));
+            }
+            println!("  {}", c.summary);
+            if !c.suspects.is_empty() {
+                println!("  {} {}", l.t("Likely cause:", "Provável causa:"), c.suspects.join(", "));
+            }
+            for line in &c.lines {
+                println!("    {line}");
+            }
+        }
+    }
+    Ok(())
 }

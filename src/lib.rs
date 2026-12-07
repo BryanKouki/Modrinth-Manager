@@ -18,6 +18,8 @@ use tokio::io::AsyncWriteExt;
 const API: &str = "https://api.modrinth.com";
 const USER_AGENT: &str = concat!("BryanKouki/ModrinthCollectionDownloader/", env!("CARGO_PKG_VERSION"), " (github.com/BryanKouki)");
 const PLUGIN_LOADERS: [&str; 9] = ["bukkit", "spigot", "paper", "purpur", "folia", "sponge", "velocity", "waterfall", "bungeecord"];
+pub mod doctor;
+
 pub const LOADER_POPULARITY: [&str; 14] = ["neoforge", "fabric", "forge", "quilt", "paper", "spigot", "purpur", "bukkit", "folia", "sponge", "velocity", "waterfall", "bungeecord", "datapack"];
 
 #[derive(Clone, Copy, Default, Deserialize, PartialEq)]
@@ -93,6 +95,9 @@ pub struct Project {
     pub project_type: String,
     pub client_side: Option<String>,
     pub server_side: Option<String>,
+    /// Every game version any of its versions supports.
+    #[serde(default)]
+    pub game_versions: Vec<String>,
 }
 
 impl Project {
@@ -213,6 +218,18 @@ fn category_allowed(project_type: &str, o: &Options) -> bool {
     }
 }
 
+fn not_found(l: Lang) -> &'static str {
+    l.t("project not found (removed or network error)", "projeto não encontrado (removido ou erro de rede)")
+}
+
+fn no_list(l: Lang) -> &'static str {
+    l.t("could not list versions", "não foi possível listar as versões")
+}
+
+fn no_version(o: &Options) -> String {
+    format!("{} Minecraft {} / {}", o.lang.t("no version for", "sem versão para"), o.mc_version, o.loader)
+}
+
 pub fn mrpack_key(loader: &str) -> Option<&'static str> {
     match loader.to_lowercase().as_str() {
         "fabric" => Some("fabric-loader"),
@@ -327,6 +344,18 @@ impl Client {
         (versions, names)
     }
 
+    /// The version a download would use; Err when the list could not be fetched.
+    async fn resolve(&self, project: &Project, o: &Options) -> Result<Option<Version>, ()> {
+        // The project already lists its game versions: no request when the target is absent.
+        if !project.game_versions.is_empty() && !project.game_versions.contains(&o.mc_version) {
+            return Ok(None);
+        }
+        let games = json!([o.mc_version]).to_string();
+        let url = format!("{API}/v2/project/{}/version", project.id);
+        let versions: Vec<Version> = self.json(&url, &[("game_versions", &games), ("include_changelog", "false")]).await.ok_or(())?;
+        Ok(pick_version(&versions, &o.mc_version, &o.loader, &project.project_type, o.prefer_stable).cloned())
+    }
+
     async fn loader_version(&self, loader: &str, mc: &str) -> Option<String> {
         match loader.to_lowercase().as_str() {
             "fabric" => {
@@ -423,22 +452,17 @@ async fn process(
         (Outcome::Failed(Problem { name, reason: reason.into() }), vec![])
     };
     let Some(project) = project else {
-        return fail(job.id.clone(), l.t("project not found (removed or network error)", "projeto não encontrado (removido ou erro de rede)"));
+        return fail(job.id.clone(), not_found(l));
     };
     let name = project.name();
-    if job.parent.is_none() && !category_allowed(&project.project_type, o) {
-        log("muted", format!("{name}: {}", l.t("type not selected", "tipo não marcado")));
-        return (Outcome::Skipped(name), vec![]);
-    }
-    let games = json!([o.mc_version]).to_string();
-    let url = format!("{API}/v2/project/{}/version", project.id);
-    let Some(versions) = client.json::<Vec<Version>>(&url, &[("game_versions", &games), ("include_changelog", "false")]).await else {
-        return fail(name, l.t("could not list versions", "não foi possível listar as versões"));
-    };
-    let Some(chosen) = pick_version(&versions, &o.mc_version, &o.loader, &project.project_type, o.prefer_stable) else {
-        let reason = format!("{} Minecraft {} / {}", l.t("no version for", "sem versão para"), o.mc_version, o.loader);
-        log("warn", format!("{name}: {reason}"));
-        return (Outcome::Incompatible(Problem { name, reason }), vec![]);
+    let chosen = match client.resolve(&project, o).await {
+        Ok(Some(version)) => version,
+        Ok(None) => {
+            let reason = no_version(o);
+            log("warn", format!("{name}: {reason}"));
+            return (Outcome::Incompatible(Problem { name, reason }), vec![]);
+        }
+        Err(()) => return fail(name, no_list(l)),
     };
     let deps: Vec<Job> = chosen.dependencies.iter()
         .filter(|d| o.dependencies && d.dependency_type == "required")
@@ -554,24 +578,38 @@ pub async fn run(o: Options, cancel: &AtomicBool, emit: &(dyn Fn(Event) + Send +
     let mut pack_files = Vec::new();
     let mut seen: HashSet<String> = collection.projects.iter().cloned().collect();
 
-    // Excluded items are dropped before any request. They stay out of `seen`, so
-    // an included item that requires one still downloads it.
+    // Items left out by hand (before any request) or by type are taken out of
+    // `seen`, so an included item that requires one still downloads it.
+    let mut left_out: Vec<(String, String)> = Vec::new(); // (id, name)
     let mut queue = Vec::new();
     let mut done = 0;
-    let (excluded, wanted): (Vec<String>, Vec<String>) = collection.projects.iter().cloned().partition(|p| o.excluded.contains(p));
-    for p in excluded {
-        seen.remove(&p);
-        report.skipped.push(p);
-        done += 1;
+    for id in &collection.projects {
+        if o.excluded.contains(id) {
+            seen.remove(id);
+            left_out.push((id.clone(), id.clone()));
+            done += 1;
+        } else {
+            queue.push(Job { id: id.clone(), parent: None });
+        }
     }
-    queue.extend(wanted.into_iter().map(|id| Job { id, parent: None }));
-    emit(Event::Progress { done, total });
 
     // Breadth-first over dependency levels: one metadata batch per level, files in parallel.
     while !queue.is_empty() && !cancel.load(Ordering::Relaxed) {
         let ids: Vec<String> = queue.iter().map(|j| j.id.clone()).collect();
         let projects = client.projects(&ids).await;
-        let jobs = std::mem::take(&mut queue);
+        let mut jobs = Vec::new();
+        for job in std::mem::take(&mut queue) {
+            match projects.get(&job.id) {
+                Some(p) if job.parent.is_none() && !category_allowed(&p.project_type, &o) => {
+                    log("muted", format!("{}: {}", p.name(), l.t("type not selected", "tipo não marcado")));
+                    seen.remove(&job.id);
+                    left_out.push((job.id, p.name()));
+                    done += 1;
+                }
+                _ => jobs.push(job),
+            }
+        }
+        emit(Event::Progress { done, total });
         let mut running = stream::iter(jobs.into_iter().map(|job| {
             let project = projects.get(&job.id).cloned();
             let (client, o, work) = (client.clone(), &o, &work);
@@ -599,6 +637,8 @@ pub async fn run(o: Options, cancel: &AtomicBool, emit: &(dyn Fn(Event) + Send +
         drop(running);
         queue = next;
     }
+    // Anything a dependency brought back in is no longer skipped.
+    report.skipped.extend(left_out.into_iter().filter(|(id, _)| !seen.contains(id)).map(|(_, name)| name));
 
     if cancel.load(Ordering::Relaxed) {
         report.cancelled = true;
@@ -632,6 +672,44 @@ pub async fn run(o: Options, cancel: &AtomicBool, emit: &(dyn Fn(Event) + Send +
     };
     report.output_path = output.display().to_string();
     log("ok", format!("{} {}", l.t("Saved to", "Salvo em"), report.output_path));
+    Ok(report)
+}
+
+/// Which selected items have a version for the chosen game version and loader. Downloads nothing.
+pub async fn check(o: Options) -> Result<Report, String> {
+    let l = o.lang;
+    let client = Client::new();
+    let (_, collection) = client.collection(&o.collection, l).await?;
+    let projects = client.projects(&collection.projects).await;
+    let mut report = Report::default();
+    let mut lookups = Vec::new();
+    for id in &collection.projects {
+        let project = projects.get(id);
+        match project {
+            _ if o.excluded.contains(id) => report.skipped.push(project.map_or(id.clone(), Project::name)),
+            Some(p) if !category_allowed(&p.project_type, &o) => report.skipped.push(p.name()),
+            Some(p) => lookups.push(p.clone()),
+            None => report.failed.push(Problem { name: id.clone(), reason: not_found(l).into() }),
+        }
+    }
+    // Owned items: a closure taking `&Project` would make the future not Send for Tauri.
+    let (c, opts) = (&client, &o);
+    let results: Vec<_> = stream::iter(lookups.into_iter().map(move |p| async move {
+        let result = c.resolve(&p, opts).await;
+        (p.name(), result)
+    }))
+    .buffer_unordered(16)
+    .collect()
+    .await;
+    for (name, result) in results {
+        match result {
+            Ok(Some(_)) => report.success.push(name),
+            Ok(None) => report.incompatible.push(Problem { name, reason: no_version(&o) }),
+            Err(()) => report.failed.push(Problem { name, reason: no_list(l).into() }),
+        }
+    }
+    report.success.sort_by_key(|n| n.to_lowercase());
+    report.incompatible.sort_by_key(|p| p.name.to_lowercase());
     Ok(report)
 }
 

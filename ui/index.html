@@ -16,70 +16,79 @@
     </div>
   </header>
 
-  <form id="form" novalidate>
-    <fieldset id="inputs">
-      <section>
-        <label for="collection" data-t="collection">Collection ID or URL</label>
+  <div class="segmented" role="radiogroup" data-a="view">
+    <label><input type="radio" name="view" value="download" checked><span data-t="viewDownload">Download</span></label>
+    <label><input type="radio" name="view" value="doctor"><span data-t="viewDoctor">Crash check</span></label>
+  </div>
+
+  <div class="view" id="download-view">
+  <fieldset id="inputs">
+    <section>
+      <label for="collection" data-t="collection">Collection ID or URL</label>
+      <div class="row">
+        <input id="collection" placeholder="N6yU1DBr" autocomplete="off" spellcheck="false">
+        <button type="button" id="load" data-t="load">Load items</button>
+      </div>
+      <div id="picker" hidden>
         <div class="row">
-          <input id="collection" placeholder="N6yU1DBr" autocomplete="off" spellcheck="false">
-          <button type="button" id="load" data-t="load">Load items</button>
+          <input type="search" id="filter" data-p="filter">
+          <button type="button" class="ghost" id="all" data-t="all">All</button>
+          <button type="button" class="ghost" id="none" data-t="none">None</button>
         </div>
-        <div id="picker" hidden>
-          <div class="row">
-            <input type="search" id="filter" data-p="filter">
-            <button type="button" class="ghost" id="all" data-t="all">All</button>
-            <button type="button" class="ghost" id="none" data-t="none">None</button>
-          </div>
-          <ul id="items"></ul>
-          <p class="hint" id="count"></p>
-        </div>
-      </section>
+        <ul id="items"></ul>
+        <p class="hint" id="count"></p>
+      </div>
+    </section>
 
-      <section>
-        <div class="columns">
-          <div>
-            <label for="version" data-t="version">Minecraft version</label>
-            <input id="version" list="versions" autocomplete="off" placeholder="1.21.1">
-            <datalist id="versions"></datalist>
-          </div>
-          <div>
-            <label for="loader">Loader</label>
-            <input id="loader" list="loaders" autocomplete="off" value="fabric">
-            <datalist id="loaders"></datalist>
+    <section>
+      <div class="columns">
+        <div>
+          <label for="version" data-t="version">Minecraft version</label>
+          <div class="combo">
+            <input id="version" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="version-list" autocomplete="off" spellcheck="false" placeholder="1.21.1">
+            <ul id="version-list" role="listbox" hidden></ul>
           </div>
         </div>
-        <div class="checks">
-          <label><input type="checkbox" id="mods" checked><span data-t="mods">Mods, plugins and datapacks</span></label>
-          <label><input type="checkbox" id="resourcepacks" checked><span data-t="resourcepacks">Resource packs</span></label>
-          <label><input type="checkbox" id="shaders" checked><span data-t="shaders">Shaders</span></label>
+        <div>
+          <label for="loader">Loader</label>
+          <div class="combo">
+            <input id="loader" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="loader-list" autocomplete="off" spellcheck="false" placeholder="fabric">
+            <ul id="loader-list" role="listbox" hidden></ul>
+          </div>
         </div>
-        <div class="checks stacked">
-          <label><input type="checkbox" id="dependencies" checked><span data-t="dependencies">Download required dependencies</span></label>
-          <label><input type="checkbox" id="stable" checked><span data-t="stable">Prefer stable releases</span></label>
-        </div>
-      </section>
+      </div>
+      <div class="checks">
+        <label><input type="checkbox" id="mods" checked><span data-t="mods">Mods, plugins and datapacks</span></label>
+        <label><input type="checkbox" id="resourcepacks" checked><span data-t="resourcepacks">Resource packs</span></label>
+        <label><input type="checkbox" id="shaders" checked><span data-t="shaders">Shaders</span></label>
+      </div>
+      <div class="checks stacked">
+        <label><input type="checkbox" id="dependencies" checked><span data-t="dependencies">Download required dependencies</span></label>
+        <label><input type="checkbox" id="stable" checked><span data-t="stable">Prefer stable releases</span></label>
+      </div>
+    </section>
 
-      <section>
-        <div class="segmented" role="radiogroup" data-a="saveAs">
-          <label><input type="radio" name="mode" value="folder" checked><span data-t="folder">Folder</span></label>
-          <label><input type="radio" name="mode" value="zip"><span>.zip</span></label>
-          <label><input type="radio" name="mode" value="mrpack"><span>.mrpack</span></label>
-        </div>
-        <p class="hint" id="mrpack-hint" data-t="mrpackHint" hidden></p>
-        <div class="row">
-          <button type="button" id="choose" data-t="choose">Choose folder</button>
-          <output id="destination"></output>
-        </div>
-      </section>
-    </fieldset>
+    <section>
+      <div class="segmented" role="radiogroup" data-a="saveAs">
+        <label><input type="radio" name="mode" value="folder" checked><span data-t="folder">Folder</span></label>
+        <label><input type="radio" name="mode" value="zip"><span>.zip</span></label>
+        <label><input type="radio" name="mode" value="mrpack"><span>.mrpack</span></label>
+      </div>
+      <p class="hint" id="mrpack-hint" data-t="mrpackHint" hidden></p>
+      <div class="row">
+        <button type="button" id="choose" data-t="choose">Choose folder</button>
+        <output id="destination"></output>
+      </div>
+    </section>
+  </fieldset>
 
-    <p id="error" role="alert" hidden></p>
-    <div class="row">
-      <button class="primary" id="start" data-t="download">Download</button>
-      <button type="button" id="cancel" data-t="cancel" hidden>Cancel</button>
-    </div>
-    <progress id="progress" max="1" value="0" hidden></progress>
-  </form>
+  <p id="error" role="alert" hidden></p>
+  <div class="row">
+    <button type="button" class="primary" id="start">Download</button>
+    <button type="button" class="tall" id="check">Check availability</button>
+    <button type="button" class="tall" id="cancel" data-t="cancel" hidden>Cancel</button>
+  </div>
+  <progress id="progress" max="1" value="0" hidden></progress>
 
   <section id="result" aria-live="polite" hidden>
     <h2 id="result-title"></h2>
@@ -92,8 +101,37 @@
     <summary data-t="log">Activity log</summary>
     <ol id="log"></ol>
   </details>
+  </div>
 
-  <footer>v2.0.0, BryanKouki. <span data-t="powered">Powered by the Modrinth API.</span></footer>
+  <div class="view" id="doctor-view" hidden>
+    <section>
+      <label for="game" data-t="gameFolder">Game folder</label>
+      <p class="hint" data-t="gameHint"></p>
+      <div class="row">
+        <button type="button" id="game-choose" data-t="choose">Choose folder</button>
+        <output id="game"></output>
+      </div>
+    </section>
+    <p id="doctor-error" role="alert" hidden></p>
+    <button type="button" class="primary" id="diagnose" data-t="diagnose">Check for problems</button>
+
+    <section id="diagnosis" aria-live="polite" hidden>
+      <div id="report">
+        <p class="hint" id="game-info"></p>
+        <h2 data-t="beforePlaying">Before playing</h2>
+        <ul id="findings"></ul>
+        <h2 data-t="lastCrash">Last crash</h2>
+        <p class="hint" id="crash-file"></p>
+        <p class="hint" id="crash-old" data-t="oldCrash" hidden></p>
+        <p id="crash-summary"></p>
+        <p id="crash-suspects"></p>
+        <ol id="crash-lines" class="code"></ol>
+      </div>
+      <div class="row"><button type="button" class="ghost" id="copy" data-t="copy">Copy report</button></div>
+    </section>
+  </div>
+
+  <footer>v2.1.0, BryanKouki. <span data-t="powered">Powered by the Modrinth API.</span></footer>
 </main>
 
 <dialog id="guide">

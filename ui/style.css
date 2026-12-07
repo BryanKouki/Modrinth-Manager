@@ -1,8 +1,9 @@
 /* Spacing scale 4/8/12/16/24/32, weights 400/500/600, one accent, no gradients. */
 :root {
   color-scheme: dark;
-  --bg: #16181c; --card: #212329; --line: #34363c; --field: #1a1c20;
+  --bg: #16181c; --card: #212329; --line: #34363c; --field: #1a1c20; --raised: #2a2c32;
   --text: #f2f4f7; --muted: #96a2b0; --green: #1bd96a; --red: #ff496e; --orange: #ffa347;
+  scrollbar-color: var(--line) transparent;
 }
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
@@ -13,27 +14,50 @@ header { justify-content: space-between; }
 h1 { font-size: 20px; font-weight: 600; }
 h2 { font-size: 16px; font-weight: 600; }
 fieldset { border: 0; padding: 0; min-width: 0; display: grid; gap: 12px; }
-form#form { display: grid; gap: 12px; }
 section { background: var(--card); border-radius: 12px; padding: 16px; display: grid; gap: 12px; }
 label { font-weight: 500; }
 .columns { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .columns > div { display: grid; gap: 4px; }
 
 input:not([type=checkbox], [type=radio]) { flex: 1; width: 100%; min-width: 0; height: 36px; padding: 0 12px; background: var(--field); color: inherit; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
-input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--green); }
+input::placeholder { color: var(--muted); opacity: .7; }
+input[type=checkbox] { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--green); }
 button { height: 36px; padding: 0 16px; white-space: nowrap; background: var(--line); color: inherit; border: 1px solid transparent; border-radius: 8px; font: inherit; font-weight: 500; cursor: pointer; transition: background-color .12s, border-color .12s; }
-button:hover { border-color: var(--muted); }
+button:hover:not(:disabled) { border-color: var(--muted); }
 button.ghost { background: none; border-color: var(--line); color: var(--muted); }
 button.primary { flex: 1; height: 44px; background: var(--green); color: #05130a; font-weight: 600; }
-#cancel { height: 44px; color: var(--red); }
+button.tall { height: 44px; }
+#cancel { color: var(--red); }
 :disabled { opacity: .5; cursor: default; }
 :focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+
+/* Combobox: the input holds the value, the list only suggests. */
+.combo { position: relative; }
+.combo input { padding-right: 36px; }
+.combo::after {
+  content: ""; position: absolute; right: 15px; top: 50%; width: 6px; height: 6px; pointer-events: none;
+  border: solid var(--muted); border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-75%) rotate(45deg); /* optically centered: the point sits low */
+  transition: transform .15s;
+}
+.combo:has([aria-expanded=true])::after { transform: translateY(-25%) rotate(-135deg); }
+[role=listbox] {
+  position: absolute; z-index: 10; left: 0; right: 0; top: calc(100% + 4px); max-height: 248px; overflow-y: auto;
+  padding: 4px; list-style: none; background: var(--raised); border: 1px solid var(--line); border-radius: 8px;
+  box-shadow: 0 8px 24px #0008;
+}
+[role=listbox].up { top: auto; bottom: calc(100% + 4px); }
+[role=option] { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border-radius: 4px; cursor: pointer; }
+[role=option][aria-selected=true], [role=option]:hover { background: var(--line); }
+[role=option].current::after { content: ""; margin-left: auto; width: 4px; height: 8px; border: solid var(--green); border-width: 0 1.5px 1.5px 0; transform: translateY(-1px) rotate(45deg); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex: none; }
 
 .checks { display: flex; flex-wrap: wrap; gap: 8px 24px; }
 .checks.stacked { flex-direction: column; }
 .checks label, #items label { display: flex; align-items: center; gap: 8px; font-weight: 400; cursor: pointer; }
 
-.segmented { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; background: var(--field); border-radius: 12px; }
+.view { display: grid; gap: 16px; }
+.segmented { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; background: var(--field); border-radius: 12px; }
 .segmented input { position: absolute; opacity: 0; }
 .segmented span { display: block; text-align: center; padding: 4px; border-radius: 8px; color: var(--muted); cursor: pointer; }
 .segmented :checked + span { background: var(--line); color: var(--text); }
@@ -41,22 +65,25 @@ button.primary { flex: 1; height: 44px; background: var(--green); color: #05130a
 
 #picker { display: grid; gap: 8px; }
 ul, ol { list-style: none; padding: 0; }
-#items { max-height: 240px; overflow-y: auto; background: var(--field); border-radius: 8px; padding: 8px 12px; }
+#items { max-height: 240px; overflow-y: auto; background: var(--field); border-radius: 8px; padding: 8px 12px; scrollbar-width: thin; }
 #items li { content-visibility: auto; contain-intrinsic-height: 28px; padding: 2px 0; }
 #items small { margin-left: auto; color: var(--muted); }
 .hint, footer, output { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
-#error { color: var(--red); }
+#error, #doctor-error { color: var(--red); }
+#report { display: grid; gap: 8px; }
+#report h2:not(:first-of-type) { margin-top: 8px; }
+#findings { display: grid; gap: 4px; }
 progress { width: 100%; height: 4px; appearance: none; border: 0; }
 progress::-webkit-progress-bar { background: var(--line); border-radius: 4px; }
 progress::-webkit-progress-value { background: var(--green); border-radius: 4px; transition: width .2s; }
-#problems { max-height: 240px; overflow-y: auto; }
+#problems { max-height: 240px; overflow-y: auto; scrollbar-width: thin; }
 .fail { color: var(--red); }
 .warn { color: var(--orange); }
 .ok { color: var(--green); }
 .muted { color: var(--muted); }
 details { color: var(--muted); }
 summary { cursor: pointer; }
-#log { margin-top: 8px; max-height: 200px; overflow: auto; background: var(--field); border-radius: 8px; padding: 8px 12px; font: 12px/1.6 Consolas, ui-monospace, monospace; white-space: pre-wrap; }
+#log, .code { margin-top: 8px; max-height: 200px; overflow: auto; background: var(--field); border-radius: 8px; padding: 8px 12px; font: 12px/1.6 Consolas, ui-monospace, monospace; white-space: pre-wrap; scrollbar-width: thin; }
 dialog { margin: auto; max-width: 480px; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 24px; white-space: pre-line; }
 dialog form { margin-top: 16px; text-align: right; }
 dialog::backdrop { background: #000a; }
