@@ -11,10 +11,10 @@ Prism Launcher or any game folder. Written in Rust. Made by
 
 From the Releases page:
 
-- `ModrinthManager-3.0.0-windows-x64.exe`: desktop app, opens full window.
+- `ModrinthManager-3.1.0-windows-x64.exe`: desktop app, opens full window.
   Needs the Microsoft Edge WebView2 runtime, included in Windows 11 and
   updated Windows 10.
-- `mrm-3.0.0-windows-x64.exe`: command line.
+- `mrm-3.1.0-windows-x64.exe`: command line.
 
 The executables are not code-signed, so Windows SmartScreen may warn on first run.
 
@@ -24,6 +24,13 @@ Paste a collection ID or URL, optionally load and uncheck items, choose the
 Minecraft version, loader, format (folder, `.zip` or `.mrpack`) and folder,
 then download. **Check availability** shows, without downloading, which items
 already have a version for that Minecraft version and loader.
+
+**Find newest version** shows the newest Minecraft release that every selected
+item has a version for (with the chosen loader), and how many items each newer
+release is still missing. Choose whether item versions count when they are
+release, beta or alpha (any, by default), or only release or beta. Set
+**Allow missing** to find the newest release that is missing at most that many
+items. Click a version to use it for the download.
 
 - Folders: `mods`, `resourcepacks`, `shaderpacks`, `plugins`, `datapacks`.
 - Stable releases are preferred unless you turn that off.

@@ -212,9 +212,14 @@ pub fn newest<'a>(versions: impl Iterator<Item = &'a Version> + Clone, prefer_st
 }
 
 pub fn pick_version<'a>(versions: &'a [Version], mc: &str, loader: &str, project_type: &str, prefer_stable: bool) -> Option<&'a Version> {
+    newest(usable(versions, mc, loader, project_type).into_iter(), prefer_stable)
+}
+
+/// The versions a download could use for this game version and loader.
+pub fn usable<'a>(versions: &'a [Version], mc: &str, loader: &str, project_type: &str) -> Vec<&'a Version> {
     let same: Vec<&Version> = versions.iter().filter(|v| v.game_versions.iter().any(|g| g == mc)).collect();
     let has = |v: &Version, name: &str| v.loaders.iter().any(|l| l.eq_ignore_ascii_case(name));
-    let candidates: Vec<&Version> = match project_type {
+    match project_type {
         "resourcepack" => same.into_iter().filter(|v| v.loaders.is_empty() || has(v, "minecraft")).collect(),
         "shader" => same,
         _ => {
@@ -225,8 +230,7 @@ pub fn pick_version<'a>(versions: &'a [Version], mc: &str, loader: &str, project
                 exact
             }
         }
-    };
-    newest(candidates.into_iter(), prefer_stable)
+    }
 }
 
 /// Appends " (2)", " (3)", ... so nothing is ever overwritten.

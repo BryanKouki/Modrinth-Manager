@@ -40,14 +40,19 @@ const TEXT = {
     dependencies: "Download required dependencies", stable: "Prefer stable releases", saveAs: "Save as", folder: "Folder",
     mrpackHint: "A .mrpack holds only references to the files, for launchers such as Prism. Fabric, Forge, NeoForge and Quilt only; plugins and datapacks are left out.",
     download: "Download", downloading: "Downloading...", check: "Check availability", checking: "Checking...",
-    collectionHint: "Download every item of a public Modrinth collection into sorted folders, a .zip or a .mrpack. Check availability tells you, without downloading, which items already have a version for a Minecraft version and loader.",
+    best: "Find newest version", searching: "Searching...",
+    channel: "Item versions", anyChannel: "Any: release, beta or alpha", betaChannel: "Release or beta", releaseChannel: "Release only", allowMissing: "Allow missing",
+    bestAll: "Newest version with every item: {mc}", bestSome: "Newest version with at most {n} missing: {mc}", bestNone: "No Minecraft version fits",
+    bestCount: "{ok} of {total} items have a version for {loader} there.", bestEvery: "With every item: {mc}.", bestNoEvery: "No version has every item.", bestRaise: "Raise Allow missing to see the closest versions.",
+    bestNote: "Minecraft releases, newest first. Click a version to use it.", bestRow: "{ok} of {total}", bestMissing: "{n} missing", useVersion: "Use Minecraft {mc}",
+    collectionHint: "Download every item of a public Modrinth collection into sorted folders, a .zip or a .mrpack. Check availability tells you, without downloading, which items already have a version for a Minecraft version and loader. Find newest version tells you the newest Minecraft version the whole collection runs on.",
     done: "Download finished", cancelled: "Download cancelled",
     summary: "{ok} downloaded, {failed} failed, {incompatible} incompatible, {skipped} skipped",
     checkAll: "Everything is available", checkSome: "Not everything is available",
     checkSummary: "{ok} of {total} items have a version for Minecraft {mc} / {loader}.", notChecked: "{n} unselected items were not checked.",
     errCollection: "Enter the collection ID or URL.", errVersion: "Enter the Minecraft version.", errLoader: "Enter the loader.",
     errCategory: "Select at least one content type.", errItems: "Select at least one item.", errFolder: "Choose a destination folder.",
-    guideText: "Collections\nDownload every item of a public Modrinth collection into folders, a .zip or a .mrpack. Check availability tells you, without downloading, which items have a version for a Minecraft version and loader. Required dependencies are downloaded even if you unchecked them. Existing files are never overwritten.\n\nFix my game\nPick a Prism instance or a game folder and click Check. Before you play, it lists what will stop the game from starting: missing or disabled dependencies, wrong versions, mods for another loader or Minecraft, duplicates, mods that do not work together and damaged jars. Each problem has fix buttons: install the missing mod from Modrinth, update a mod to the version for this game, or turn a jar off or on the way Prism does. Fix all applies the fixes that need no choice. Updated jars are moved to mods-backup, never deleted.\nIf the game already crashed, it explains the last crash and names the likely mods.\n\nModpacks\nSearch Modrinth, pick a modpack and a version, choose where to install, and install. Every file is checked against Modrinth's checksum. Installed into Prism's instances folder (usually %APPDATA%\\PrismLauncher\\instances) the pack becomes a Prism instance; restart Prism if it does not show up. Anywhere else it becomes a game folder; the result tells you which Minecraft and loader version it needs.",
+    guideText: "Collections\nDownload every item of a public Modrinth collection into folders, a .zip or a .mrpack. Check availability tells you, without downloading, which items have a version for a Minecraft version and loader. Find newest version lists, for the loader, the newest Minecraft version every selected item has a version for, and how many items each newer version is still missing. Count only release (or beta) versions of the items, or allow a few missing items to see how far you can go. Required dependencies are downloaded even if you unchecked them. Existing files are never overwritten.\n\nFix my game\nPick a Prism instance or a game folder and click Check. Before you play, it lists what will stop the game from starting: missing or disabled dependencies, wrong versions, mods for another loader or Minecraft, duplicates, mods that do not work together and damaged jars. Each problem has fix buttons: install the missing mod from Modrinth, update a mod to the version for this game, or turn a jar off or on the way Prism does. Fix all applies the fixes that need no choice. Updated jars are moved to mods-backup, never deleted.\nIf the game already crashed, it explains the last crash and names the likely mods.\n\nModpacks\nSearch Modrinth, pick a modpack and a version, choose where to install, and install. Every file is checked against Modrinth's checksum. Installed into Prism's instances folder (usually %APPDATA%\\PrismLauncher\\instances) the pack becomes a Prism instance; restart Prism if it does not show up. Anywhere else it becomes a game folder; the result tells you which Minecraft and loader version it needs.",
   },
   pt: {
     guide: "Guia", close: "Fechar", sections: "Seções", tabPacks: "Modpacks", tabGame: "Consertar jogo", tabCollection: "Coleções",
@@ -78,14 +83,19 @@ const TEXT = {
     dependencies: "Baixar dependências obrigatórias", stable: "Preferir versões estáveis", saveAs: "Salvar como", folder: "Pasta",
     mrpackHint: "Um .mrpack guarda só as referências dos arquivos, para launchers como o Prism. Apenas Fabric, Forge, NeoForge e Quilt; plugins e datapacks ficam de fora.",
     download: "Baixar", downloading: "Baixando...", check: "Verificar disponibilidade", checking: "Verificando...",
-    collectionHint: "Baixe todos os itens de uma coleção pública do Modrinth em pastas separadas, num .zip ou num .mrpack. Verificar disponibilidade mostra, sem baixar nada, quais itens já têm versão para um Minecraft e loader.",
+    best: "Achar versão mais nova", searching: "Procurando...",
+    channel: "Versões dos itens", anyChannel: "Qualquer: release, beta ou alfa", betaChannel: "Release ou beta", releaseChannel: "Só release", allowMissing: "Aceitar faltando",
+    bestAll: "Versão mais nova com todos os itens: {mc}", bestSome: "Versão mais nova com no máximo {n} faltando: {mc}", bestNone: "Nenhuma versão do Minecraft serve",
+    bestCount: "{ok} de {total} itens têm versão para {loader} nela.", bestEvery: "Com todos os itens: {mc}.", bestNoEvery: "Nenhuma versão tem todos os itens.", bestRaise: "Aumente Aceitar faltando para ver as versões mais próximas.",
+    bestNote: "Versões oficiais do Minecraft, da mais nova para a mais antiga. Clique numa versão para usá-la.", bestRow: "{ok} de {total}", bestMissing: "{n} faltando", useVersion: "Usar Minecraft {mc}",
+    collectionHint: "Baixe todos os itens de uma coleção pública do Modrinth em pastas separadas, num .zip ou num .mrpack. Verificar disponibilidade mostra, sem baixar nada, quais itens já têm versão para um Minecraft e loader. Achar versão mais nova mostra o Minecraft mais novo em que a coleção inteira funciona.",
     done: "Download concluído", cancelled: "Download cancelado",
     summary: "{ok} baixados, {failed} falharam, {incompatible} incompatíveis, {skipped} ignorados",
     checkAll: "Tudo disponível", checkSome: "Nem tudo está disponível",
     checkSummary: "{ok} de {total} itens têm versão para Minecraft {mc} / {loader}.", notChecked: "{n} itens desmarcados não foram verificados.",
     errCollection: "Informe o ID ou a URL da coleção.", errVersion: "Informe a versão do Minecraft.", errLoader: "Informe o loader.",
     errCategory: "Marque ao menos um tipo de conteúdo.", errItems: "Marque ao menos um item.", errFolder: "Escolha uma pasta de destino.",
-    guideText: "Coleções\nBaixe todos os itens de uma coleção pública do Modrinth em pastas, num .zip ou num .mrpack. Verificar disponibilidade mostra, sem baixar nada, quais itens têm versão para um Minecraft e loader. Dependências obrigatórias são baixadas mesmo se desmarcadas. Nada é sobrescrito.\n\nConsertar jogo\nEscolha uma instância do Prism ou uma pasta de jogo e clique em Verificar. Antes de jogar, mostra o que vai impedir o jogo de abrir: dependências faltando ou desativadas, versões erradas, mods de outro loader ou Minecraft, duplicados, mods que não funcionam juntos e jars danificados. Cada problema tem botões de correção: instalar o mod que falta pelo Modrinth, atualizar um mod para a versão deste jogo, ou desativar/ativar um jar do mesmo jeito que o Prism faz. Corrigir tudo aplica as correções que não pedem escolha. Jars atualizados vão para mods-backup, nunca são apagados.\nSe o jogo já crashou, explica o último crash e aponta os mods prováveis.\n\nModpacks\nBusque no Modrinth, escolha um modpack e uma versão, escolha onde instalar e instale. Cada arquivo é conferido com o checksum do Modrinth. Instalado na pasta de instâncias do Prism (normalmente %APPDATA%\\PrismLauncher\\instances), o pack vira uma instância do Prism; reinicie o Prism se ela não aparecer. Em outro lugar vira uma pasta de jogo; o resultado diz qual Minecraft e versão do loader ele precisa.",
+    guideText: "Coleções\nBaixe todos os itens de uma coleção pública do Modrinth em pastas, num .zip ou num .mrpack. Verificar disponibilidade mostra, sem baixar nada, quais itens têm versão para um Minecraft e loader. Achar versão mais nova mostra, para o loader, o Minecraft mais novo em que todos os itens marcados têm versão, e quantos itens ainda faltam em cada versão mais nova. Conte só versões release (ou beta) dos itens, ou aceite alguns itens faltando para ver até onde dá para ir. Dependências obrigatórias são baixadas mesmo se desmarcadas. Nada é sobrescrito.\n\nConsertar jogo\nEscolha uma instância do Prism ou uma pasta de jogo e clique em Verificar. Antes de jogar, mostra o que vai impedir o jogo de abrir: dependências faltando ou desativadas, versões erradas, mods de outro loader ou Minecraft, duplicados, mods que não funcionam juntos e jars danificados. Cada problema tem botões de correção: instalar o mod que falta pelo Modrinth, atualizar um mod para a versão deste jogo, ou desativar/ativar um jar do mesmo jeito que o Prism faz. Corrigir tudo aplica as correções que não pedem escolha. Jars atualizados vão para mods-backup, nunca são apagados.\nSe o jogo já crashou, explica o último crash e aponta os mods prováveis.\n\nModpacks\nBusque no Modrinth, escolha um modpack e uma versão, escolha onde instalar e instale. Cada arquivo é conferido com o checksum do Modrinth. Instalado na pasta de instâncias do Prism (normalmente %APPDATA%\\PrismLauncher\\instances), o pack vira uma instância do Prism; reinicie o Prism se ela não aparecer. Em outro lugar vira uma pasta de jogo; o resultado diz qual Minecraft e versão do loader ele precisa.",
   },
 };
 
@@ -120,6 +130,7 @@ let gameChecked = false;
 // Collections
 let destination = saved.destination || "";
 let items = []; // {id, name, kind, checked}
+let coverage = null; // last "Find newest version" result, re-filtered without new requests
 
 const t = (key, vars = {}) => TEXT[lang][key].replace(/\{(\w+)\}/g, (_, k) => vars[k]);
 const compact = () => new Intl.NumberFormat(lang === "pt" ? "pt-BR" : "en-US", { notation: "compact" });
@@ -258,15 +269,16 @@ function combobox(input, options, colors = {}) {
 
 function setBusy(kind) {
   busy = kind;
-  $("pack-install").disabled = $("start").disabled = $("check").disabled = Boolean(kind);
+  $("pack-install").disabled = $("start").disabled = $("check").disabled = $("best").disabled = Boolean(kind);
   $("pack-install").textContent = t(kind === "pack" ? "installing" : "install");
   $("pack-cancel").hidden = kind !== "pack";
   $("start").textContent = t(kind === "download" ? "downloading" : "download");
   $("check").textContent = t(kind === "check" ? "checking" : "check");
-  $("check").hidden = kind === "download";
+  $("check").hidden = $("best").hidden = kind === "download";
+  $("best").textContent = t(kind === "best" ? "searching" : "best");
   $("cancel").hidden = kind !== "download";
   $("cancel").disabled = $("pack-cancel").disabled = false;
-  $("inputs").disabled = kind === "download" || kind === "check";
+  $("inputs").disabled = Boolean(kind) && kind !== "pack";
 }
 
 function startJob(id, progress = true) {
@@ -685,27 +697,33 @@ function options() {
   };
 }
 
-function problem(o, needsFolder) {
+function problem(o, kind) {
   return !o.collection ? "errCollection"
-    : !o.mcVersion ? "errVersion"
+    : !o.mcVersion && kind !== "best" ? "errVersion"
     : !o.loader ? "errLoader"
     : !(o.includeMods || o.includeResourcepacks || o.includeShaders) ? "errCategory"
     : items.length && !items.some((i) => i.checked) ? "errItems"
-    : needsFolder && !destination ? "errFolder" : "";
+    : kind === "download" && !destination ? "errFolder" : "";
 }
 
 async function start(kind) {
   const o = options();
-  const key = problem(o, kind === "download");
+  const key = problem(o, kind);
   showError(key && t(key), "error");
   if (key) return;
   save();
   $("collection-empty").hidden = true;
-  const job = startJob("collection", kind === "download");
+  const job = startJob("collection", kind !== "check");
+  coverage = null;
+  $("best-filters").hidden = true;
   setBusy(kind);
   try {
     const report = await invoke(kind, { options: o });
-    if (kind === "download") {
+    if (kind === "best") {
+      coverage = { ...report, loader: o.loader };
+      endJob(job, { title: "" });
+      renderBest();
+    } else if (kind === "download") {
       endJob(job, {
         title: t(report.cancelled ? "cancelled" : "done"),
         summary: t("summary", { ok: report.success.length, failed: report.failed.length, incompatible: report.incompatible.length, skipped: report.skipped.length }),
@@ -731,6 +749,47 @@ async function start(kind) {
 }
 $("start").onclick = () => start("download");
 $("check").onclick = () => start("check");
+$("best").onclick = () => start("best");
+
+// Which game versions the collection runs on, for the chosen channel and number of missing items.
+function bestRows(data, minChannel) {
+  return data.gameVersions.map((mc) => ({
+    mc,
+    missing: data.items.filter((i) => (i.versions[mc] || 0) < minChannel).map((i) => i.name),
+  }));
+}
+
+function renderBest() {
+  const result = $("collection-job").querySelector(".result");
+  const allowed = Math.max(0, Math.floor(Number($("best-allow").value)) || 0);
+  const rows = bestRows(coverage, Number($("best-channel").value));
+  const total = coverage.items.length;
+  const every = rows.find((r) => !r.missing.length);
+  const best = rows.find((r) => r.missing.length <= allowed);
+  result.querySelector("h3").textContent = best ? t(allowed ? "bestSome" : "bestAll", { n: allowed, mc: best.mc }) : t("bestNone");
+  let summary = best ? t("bestCount", { ok: total - best.missing.length, total, loader: coverage.loader }) : t("bestRaise");
+  if (allowed && every !== best) summary += " " + (every ? t("bestEvery", { mc: every.mc }) : t("bestNoEvery"));
+  if (coverage.report.skipped.length) summary += " " + t("notChecked", { n: coverage.report.skipped.length });
+  result.querySelector(".summary").textContent = summary;
+  result.querySelector(".note").textContent = t("bestNote");
+  result.querySelector(".note").hidden = false;
+  // Newest first, down to the newest version with every item; versions nothing runs on are left out.
+  const end = every ? rows.indexOf(every) + 1 : rows.length;
+  const shown = rows.slice(0, end).filter((r) => r.missing.length < total).slice(0, 40);
+  result.querySelector(".problems").replaceChildren(...shown.map((r) => {
+    const use = button(r.mc, () => { $("version").value = r.mc; save(); $("version").focus(); }, "ghost");
+    use.setAttribute("aria-label", t("useVersion", { mc: r.mc }));
+    const className = !r.missing.length ? "version ok" : r.missing.length <= allowed ? "version warn" : "version";
+    const line = el("li", { className }, use, el("span", { textContent: t("bestRow", { ok: total - r.missing.length, total }) }));
+    if (r.missing.length) {
+      line.append(el("details", {}, el("summary", { textContent: t("bestMissing", { n: r.missing.length }) }), r.missing.join(", ")));
+    }
+    return line;
+  }), ...problemRows(coverage.report));
+  $("best-filters").hidden = false;
+}
+$("best-channel").onchange = () => coverage && renderBest();
+$("best-allow").oninput = () => coverage && renderBest();
 
 // -- start --------------------------------------------------------------------
 
@@ -739,6 +798,7 @@ $("lang").onclick = () => {
   save();
   translate();
   if (diagnosis) diagnose(); // findings come in the chosen language
+  if (coverage) renderBest();
 };
 $("guide-open").onclick = () => $("guide").showModal();
 

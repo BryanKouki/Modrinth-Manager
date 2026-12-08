@@ -1,7 +1,7 @@
 //! Collections: download every item of a public Modrinth collection into sorted
 //! folders, a .zip or a .mrpack. This was the whole program before 3.0.
 
-use crate::{folder_for, modrinth_id, pick_version, sanitize, unique_path, Client, Event, Lang, Problem, Project, Report, Staging, Version, API};
+use crate::{folder_for, modrinth_id, pick_version, usable, sanitize, unique_path, Client, Event, Lang, Problem, Project, Report, Staging, Version, API};
 use futures_util::stream::{self, StreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -401,23 +401,29 @@ pub async fn run(o: Options, cancel: &AtomicBool, emit: &(dyn Fn(Event) + Send +
     Ok(report)
 }
 
-/// Which selected items have a version for the chosen game version and loader. Downloads nothing.
-pub async fn check(o: Options) -> Result<Report, String> {
-    let l = o.lang;
-    let client = Client::new();
-    let (_, collection) = collection(&client, &o.collection, l).await?;
+/// The selected items of a collection; the rest go into `report` as skipped or failed.
+async fn selected(client: &Client, o: &Options, report: &mut Report) -> Result<Vec<Project>, String> {
+    let (_, collection) = collection(client, &o.collection, o.lang).await?;
     let projects = client.projects(&collection.projects).await;
-    let mut report = Report::default();
     let mut lookups = Vec::new();
     for id in &collection.projects {
         let project = projects.get(id);
         match project {
             _ if o.excluded.contains(id) => report.skipped.push(project.map_or(id.clone(), Project::name)),
-            Some(p) if !category_allowed(&p.project_type, &o) => report.skipped.push(p.name()),
+            Some(p) if !category_allowed(&p.project_type, o) => report.skipped.push(p.name()),
             Some(p) => lookups.push(p.clone()),
-            None => report.failed.push(Problem { name: id.clone(), reason: not_found(l).into() }),
+            None => report.failed.push(Problem { name: id.clone(), reason: not_found(o.lang).into() }),
         }
     }
+    Ok(lookups)
+}
+
+/// Which selected items have a version for the chosen game version and loader. Downloads nothing.
+pub async fn check(o: Options) -> Result<Report, String> {
+    let l = o.lang;
+    let client = Client::new();
+    let mut report = Report::default();
+    let lookups = selected(&client, &o, &mut report).await?;
     // Owned items: a closure taking `&Project` would make the future not Send for Tauri.
     let (c, opts) = (&client, &o);
     let results: Vec<_> = stream::iter(lookups.into_iter().map(move |p| async move {
@@ -439,9 +445,109 @@ pub async fn check(o: Options) -> Result<Report, String> {
     Ok(report)
 }
 
+#[derive(Serialize)]
+pub struct Support {
+    pub name: String,
+    /// Game version -> best channel a download could use there: 3 release, 2 beta, 1 alpha.
+    pub versions: HashMap<String, u8>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Coverage {
+    /// Minecraft releases, newest first.
+    pub game_versions: Vec<String>,
+    pub items: Vec<Support>,
+    /// Unselected items (skipped) and items whose versions could not be read (failed).
+    pub report: Report,
+}
+
+fn channel(version_type: &str) -> u8 {
+    match version_type { "release" => 3, "beta" => 2, _ => 1 }
+}
+
+/// For each game version, the best channel among the versions a download could use.
+pub fn support(versions: &[Version], loader: &str, project_type: &str) -> HashMap<String, u8> {
+    let games: HashSet<&String> = versions.iter().flat_map(|v| &v.game_versions).collect();
+    games.into_iter()
+        .filter_map(|mc| {
+            let best = usable(versions, mc, loader, project_type).iter().map(|v| channel(&v.version_type)).max()?;
+            Some((mc.clone(), best))
+        })
+        .collect()
+}
+
+/// Every game version each selected item supports, so the UI can find the newest version
+/// the whole collection runs on. Downloads nothing.
+pub async fn coverage(o: Options, emit: &(dyn Fn(Event) + Send + Sync)) -> Result<Coverage, String> {
+    let l = o.lang;
+    let client = Client::new();
+    let mut report = Report::default();
+    let lookups = selected(&client, &o, &mut report).await?;
+    let (game_versions, _) = client.tags().await;
+    if game_versions.is_empty() {
+        return Err(l.t("Could not read the Minecraft versions.", "Não foi possível ler as versões do Minecraft.").into());
+    }
+    let total = lookups.len();
+    let (c, loader) = (&client, o.loader.as_str());
+    let mut running = stream::iter(lookups.into_iter().map(move |p| async move {
+        let versions = c.versions(&p.id, "", &[]).await;
+        (p.name(), versions.map(|v| support(&v, loader, &p.project_type)))
+    }))
+    .buffer_unordered(16);
+    let mut items = Vec::new();
+    while let Some((name, found)) = running.next().await {
+        match found {
+            Some(versions) => items.push(Support { name, versions }),
+            None => report.failed.push(Problem { name, reason: no_list(l).into() }),
+        }
+        emit(Event::Progress { done: items.len() + report.failed.len(), total });
+    }
+    items.sort_by_key(|i| i.name.to_lowercase());
+    Ok(Coverage { game_versions, items, report })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn support_per_game_version() {
+        let v = |game: &[&str], loaders: &[&str], kind: &str| Version {
+            game_versions: game.iter().map(|s| s.to_string()).collect(),
+            loaders: loaders.iter().map(|s| s.to_string()).collect(),
+            version_type: kind.into(),
+            ..serde_json::from_str("{}").unwrap()
+        };
+        let versions = [
+            v(&["1.21.11"], &["fabric"], "release"),
+            v(&["1.21.11", "26.1"], &["fabric"], "alpha"),
+            v(&["26.1"], &["fabric"], "beta"),
+            v(&["26.2"], &["neoforge"], "release"),
+            v(&["26.3"], &["datapack"], "release"),
+        ];
+        let s = support(&versions, "fabric", "mod");
+        assert_eq!(s.get("1.21.11"), Some(&3));
+        assert_eq!(s.get("26.1"), Some(&2), "best channel wins, not the newest upload");
+        assert_eq!(s.get("26.2"), None, "another loader does not count");
+        assert_eq!(s.get("26.3"), Some(&3), "datapacks run on any loader, as in a download");
+        assert_eq!(support(&versions, "neoforge", "shader").len(), 4, "shaders ignore the loader");
+    }
+
+    /// Real network: run with `cargo test -- --ignored --nocapture`.
+    #[tokio::test]
+    #[ignore]
+    async fn live_coverage() {
+        let o = Options { collection: "N6yU1DBr".into(), loader: "neoforge".into(), ..Options::default() };
+        let c = coverage(o, &|_| {}).await.unwrap();
+        assert!(c.game_versions.len() > 50 && c.game_versions.iter().all(|v| !v.contains("snapshot")));
+        assert!(!c.items.is_empty() && c.report.failed.is_empty());
+        for mc in c.game_versions.iter().take(8) {
+            let missing = c.items.iter().filter(|i| !i.versions.contains_key(mc)).count();
+            println!("{mc}: {} of {}", c.items.len() - missing, c.items.len());
+        }
+        println!("JSON {}", serde_json::to_string(&c).unwrap());
+    }
 
     #[test]
     fn neoforge_versions() {

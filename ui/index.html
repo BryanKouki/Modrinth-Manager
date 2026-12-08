@@ -193,9 +193,10 @@
       </div>
     </fieldset>
     <p id="error" class="error" role="alert" hidden></p>
-    <div class="row">
+    <div class="row wrap">
       <button type="button" class="primary" id="start" data-t="download">Download</button>
       <button type="button" class="tall" id="check" data-t="check">Check availability</button>
+      <button type="button" class="tall" id="best" data-t="best">Find newest version</button>
       <button type="button" class="tall danger" id="cancel" data-t="cancel" hidden>Cancel</button>
     </div>
   </section>
@@ -208,6 +209,20 @@
         <p class="summary"></p>
         <p class="hint path"></p>
         <p class="note"></p>
+        <div class="row wrap" id="best-filters" hidden>
+          <div class="row">
+            <label for="best-channel" data-t="channel">Item versions</label>
+            <select id="best-channel">
+              <option value="1" data-t="anyChannel">Any: release, beta or alpha</option>
+              <option value="2" data-t="betaChannel">Release or beta</option>
+              <option value="3" data-t="releaseChannel">Release only</option>
+            </select>
+          </div>
+          <div class="row">
+            <label for="best-allow" data-t="allowMissing">Allow missing</label>
+            <input type="number" id="best-allow" min="0" step="1" value="0">
+          </div>
+        </div>
         <div class="row actions"></div>
         <ul class="problems"></ul>
       </div>
@@ -216,7 +231,7 @@
   </aside>
 </main>
 
-<footer>v3.0.0, BryanKouki. <span data-t="powered">Powered by the Modrinth API. Formerly Modrinth Collection Downloader.</span></footer>
+<footer>v3.1.0, BryanKouki. <span data-t="powered">Powered by the Modrinth API. Formerly Modrinth Collection Downloader.</span></footer>
 
 <dialog id="guide">
   <p data-t="guideText"></p>

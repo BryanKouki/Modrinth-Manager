@@ -103,6 +103,11 @@ async fn check(options: collection::Options) -> Result<Report, String> {
 }
 
 #[tauri::command]
+async fn best(app: tauri::AppHandle, options: collection::Options) -> Result<collection::Coverage, String> {
+    collection::coverage(options, &emitter(app)).await
+}
+
+#[tauri::command]
 async fn download(app: tauri::AppHandle, state: State<'_, Running>, options: collection::Options) -> Result<Report, String> {
     let emit = emitter(app);
     state.run(|cancel| collection::run(options, cancel, &emit)).await
@@ -131,7 +136,7 @@ fn main() {
         .manage(Running::default())
         .invoke_handler(tauri::generate_handler![
             tags, pick_folder, pick_pack, open_folder, prism_home, instances, is_prism, search, versions, install_pack,
-            items, check, download, cancel, diagnose, fix,
+            items, check, best, download, cancel, diagnose, fix,
         ])
         .run(tauri::generate_context!())
         .expect("failed to start the window");
