@@ -1,10 +1,10 @@
 [package]
-name = "modrinth-collection-downloader"
-version = "2.1.0"
+name = "modrinth-manager"
+version = "3.0.0"
 edition = "2021"
 authors = ["BryanKouki"]
-description = "Download every item of a public Modrinth collection"
-default-run = "modrinth-collection-downloader"
+description = "Install Modrinth modpacks, manage the mods of a game folder and fix what makes it crash"
+default-run = "modrinth-manager"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

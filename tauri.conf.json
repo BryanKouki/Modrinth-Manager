@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Modrinth Collection Downloader",
-  "version": "2.1.0",
-  "identifier": "com.bryankouki.modrinthcollectiondownloader",
+  "productName": "Modrinth Manager",
+  "version": "3.0.0",
+  "identifier": "com.bryankouki.modrinthmanager",
   "build": {
     "frontendDist": "ui"
   },
@@ -10,13 +10,14 @@
     "withGlobalTauri": true,
     "windows": [
       {
-        "title": "Modrinth Collection Downloader",
-        "width": 760,
-        "height": 700,
-        "minWidth": 560,
-        "minHeight": 520,
+        "title": "Modrinth Manager",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 900,
+        "minHeight": 600,
+        "maximized": true,
         "theme": "Dark",
-        "backgroundColor": "#16181c",
+        "backgroundColor": "#14161a",
         "center": true
       }
     ],

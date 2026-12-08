@@ -2247,8 +2247,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "modrinth-collection-downloader"
-version = "2.1.0"
+name = "modrinth-manager"
+version = "3.0.0"
 dependencies = [
  "futures-util",
  "reqwest 0.12.28",

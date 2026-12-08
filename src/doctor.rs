@@ -1,9 +1,9 @@
 //! Crash check: reads a game folder (mods, logs, crash reports) and says in plain
-//! words what will stop the game from starting, or why it crashed last time.
-//! Local files only; nothing is sent anywhere.
+//! words what will stop the game from starting, or why it crashed last time, with
+//! the fixes that apply. Reading is local only; fixes run in `game` when asked.
 
 use crate::Lang;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap};
@@ -13,11 +13,33 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use zip::ZipArchive;
 
+/// One action that may solve a finding. Files are names inside the mods folder.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(tag = "action", rename_all = "lowercase")]
+pub enum Fix {
+    Disable { file: String },
+    /// Rename x.jar.disabled back to x.jar.
+    Enable { file: String },
+    Update { file: String },
+    /// Find a mod with this mod ID on Modrinth and install it.
+    Install { id: String },
+}
+
 #[derive(Serialize)]
 pub struct Finding {
     /// "error" stops the game from starting; "warn" may cause trouble.
     pub level: &'static str,
     pub text: String,
+    pub fixes: Vec<Fix>,
+    /// Every fix should be applied; otherwise the fixes are a choice (pick one).
+    pub auto: bool,
+}
+
+#[derive(Serialize)]
+pub struct Suspect {
+    pub name: String,
+    /// The jar in the mods folder, when known.
+    pub file: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -29,7 +51,7 @@ pub struct Crash {
     /// The crash happened before the most recent launch.
     pub old: bool,
     pub summary: String,
-    pub suspects: Vec<String>,
+    pub suspects: Vec<Suspect>,
     pub lines: Vec<String>,
 }
 
@@ -479,7 +501,7 @@ fn scan_jar<R: Read + Seek>(mut zip: ZipArchive<R>, file: &str, jar: &str, depth
 }
 
 /// The mods in one jar of the mods folder, and whether it is a library; None when damaged.
-fn read_jar(path: &PathBuf) -> (String, Option<(Vec<Mod>, bool)>) {
+fn read_jar(path: &Path) -> (String, Option<(Vec<Mod>, bool)>) {
     let file = path.file_name().map_or_else(String::new, |f| f.to_string_lossy().into_owned());
     let found = fs::File::open(path).ok().and_then(|f| ZipArchive::new(BufReader::new(f)).ok()).map(|zip| {
         let mut mods = Vec::new();
@@ -489,13 +511,25 @@ fn read_jar(path: &PathBuf) -> (String, Option<(Vec<Mod>, bool)>) {
     (file, found)
 }
 
-fn jars(dir: &Path) -> Vec<PathBuf> {
+/// Every mod ID a jar declares or provides, bundled mods included.
+pub fn mod_ids(path: &Path) -> Vec<String> {
+    let (_, found) = read_jar(path);
+    found.map(|(mods, _)| mods.into_iter().flat_map(|m| std::iter::once(m.id).chain(m.provides)).collect()).unwrap_or_default()
+}
+
+/// Files in `dir` whose name ends with `suffix` (any case), sorted.
+fn files_ending(dir: &Path, suffix: &str) -> Vec<PathBuf> {
     let mut list: Vec<PathBuf> = fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("jar")))
+        .filter(|p| p.is_file() && p.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase().ends_with(suffix)))
         .collect();
     list.sort();
     list
 }
+
+fn jars(dir: &Path) -> Vec<PathBuf> {
+    files_ending(dir, ".jar")
+}
+
 
 // -- the game -----------------------------------------------------------------
 
@@ -567,15 +601,34 @@ fn builtin<'a>(id: &str, loader: &str, loader_version: &'a str, minecraft: &'a s
     }
 }
 
+/// "A", "A and B", "A, B and C", "A, B and 7 more".
+fn name_list(list: &[String], l: Lang) -> String {
+    let and = l.t("and", "e");
+    match list {
+        [one] => one.clone(),
+        [rest @ .., last] if list.len() <= 3 => format!("{} {and} {last}", rest.join(", ")),
+        [a, b, rest @ ..] => say(l, format!("{a}, {b} and {} more", rest.len()), format!("{a}, {b} e mais {}", rest.len())),
+        [] => String::new(),
+    }
+}
+
+/// `disabled`: mods in jars renamed to .jar.disabled (by a launcher such as Prism).
+#[allow(clippy::too_many_arguments)]
 fn check_mods(
-    mods: &[Mod], files: &[String], libraries: &[String], loader: &str, loader_version: &str, minecraft: &str, guessed: bool, l: Lang,
+    mods: &[Mod], disabled: &[Mod], files: &[String], libraries: &[String], loader: &str, loader_version: &str, minecraft: &str, guessed: bool, l: Lang,
 ) -> Vec<Finding> {
     let mut out = Vec::new();
-    let mut push = |level: &'static str, text: String| {
+    let mut push = |level: &'static str, text: String, mut fixes: Vec<Fix>, auto: bool| {
+        fixes.dedup();
         if !out.iter().any(|f: &Finding| f.text == text) {
-            out.push(Finding { level, text });
+            out.push(Finding { level, text, fixes, auto });
         }
     };
+    let disable = |file: &str| Fix::Disable { file: file.into() };
+    let update = |file: &str| Fix::Update { file: file.into() };
+    // A missing mod is one problem however many mods need it. Key: the disabled jar that
+    // has it, else the mod ID; value: who needs it.
+    let mut missing: BTreeMap<(Option<&str>, &str), Vec<String>> = BTreeMap::new();
     let connector = mods.iter().any(|m| m.id == "connector");
     let fits = |m: &Mod| accepts(loader, m.format, connector);
 
@@ -586,14 +639,15 @@ fn check_mods(
         if own.is_empty() && !bundle {
             push("warn", say(l,
                 format!("{file} is not recognized as a mod. If the game does not start, remove it."),
-                format!("{file} não foi reconhecido como mod. Se o jogo não abrir, remova.")));
+                format!("{file} não foi reconhecido como mod. Se o jogo não abrir, remova.")), vec![disable(file)], false);
         } else if !own.is_empty() && !own.iter().any(|m| fits(m)) {
             let mut kinds: Vec<&str> = own.iter().map(|m| m.format.label()).collect();
             kinds.dedup();
             let (name, kinds, game) = (&own[0].name, kinds.join("/"), label(loader));
             push("error", say(l,
                 format!("{name} ({file}) is a {kinds} mod, but this game uses {game}. Remove it or get the {game} version."),
-                format!("{name} ({file}) é um mod para {kinds}, mas este jogo usa {game}. Remova ou baixe a versão para {game}.")));
+                format!("{name} ({file}) é um mod para {kinds}, mas este jogo usa {game}. Remova ou baixe a versão para {game}.")),
+                vec![update(file), disable(file)], false);
         }
     }
 
@@ -616,9 +670,14 @@ fn check_mods(
     for (id, list) in copies.iter().filter(|(_, list)| list.len() > 1) {
         let name = installed.get(id).map_or(*id, |m| m[0].name.as_str());
         let (n, files) = (list.len(), list.join(", "));
+        // Keep the newest copy, disable the rest.
+        let version = |file: &str| active.iter().find(|m| !m.nested && m.file == file && m.id == *id).map_or("", |m| m.version.as_str());
+        let mut newest_first = list.clone();
+        newest_first.sort_by(|a, b| cmp_version(version(b), version(a)));
         push("error", say(l,
             format!("{name} is installed {n} times ({files}). Keep only one."),
-            format!("{name} está instalado {n} vezes ({files}). Deixe só um.")));
+            format!("{name} está instalado {n} vezes ({files}). Deixe só um.")),
+            newest_first[1..].iter().map(|f| disable(f)).collect(), true);
     }
 
     for m in &active {
@@ -635,23 +694,31 @@ fn check_mods(
                     && have.rsplit_once('.').is_some_and(|(base, _)| base.contains('.') && dep.range.contains(base) == Some(true));
                 if dep.kind == Kind::Required && dep.range.contains(have) == Some(false) && !hotfix {
                     let level = if dep.id == "minecraft" && guessed { "warn" } else { "error" };
+                    // Another version of the mod may fit this Minecraft; a newer loader is a launcher setting.
+                    let fixes = if dep.id == "minecraft" { vec![update(&m.file), disable(&m.file)] } else { vec![disable(&m.file)] };
                     push(level, say(l,
                         format!("{who} needs {what} {range}, but this game has {have}."),
-                        format!("{who} precisa de {what} {range}, mas este jogo tem {have}.")));
+                        format!("{who} precisa de {what} {range}, mas este jogo tem {have}.")), fixes, false);
                 }
                 continue;
             }
             let found = installed.get(dep.id.as_str());
             match dep.kind {
                 Kind::Required => match found {
-                    None => push("error", say(l,
-                        format!("{who} needs \"{}\", which is not installed.", dep.id),
-                        format!("{who} precisa de \"{}\", que não está instalado.", dep.id))),
+                    None => {
+                        let off = disabled.iter().find(|d| d.id == dep.id || d.provides.contains(&dep.id));
+                        let key = off.map_or((None, dep.id.as_str()), |o| (Some(o.file.as_str()), ""));
+                        let list = missing.entry(key).or_default();
+                        if !list.contains(&who) {
+                            list.push(who.clone());
+                        }
+                    }
                     Some(list) if list.iter().all(|i| dep.range.contains(&i.version) == Some(false)) => {
                         let (name, version) = (&list[0].name, &list[0].version);
                         push("error", say(l,
                             format!("{who} needs {name} {range}, but {version} is installed."),
-                            format!("{who} precisa de {name} {range}, mas está instalada a {version}.")));
+                            format!("{who} precisa de {name} {range}, mas está instalada a {version}.")),
+                            vec![update(&list[0].file)], true);
                     }
                     Some(_) => {}
                 },
@@ -664,18 +731,37 @@ fn check_mods(
                             "" => String::new(),
                             reason => format!(" \"{reason}\""),
                         };
+                        let fixes = vec![disable(&m.file), disable(&other.file)];
                         if dep.kind == Kind::Breaks {
                             push("error", say(l,
                                 format!("{who} does not work together with {name}. Remove one of them.{why}"),
-                                format!("{who} não funciona junto com {name}. Remova um dos dois.{why}")));
+                                format!("{who} não funciona junto com {name}. Remova um dos dois.{why}")), fixes, false);
                         } else {
                             push("warn", say(l,
                                 format!("{who} may have problems with {name}.{why}"),
-                                format!("{who} pode dar problema com {name}.{why}")));
+                                format!("{who} pode dar problema com {name}.{why}")), fixes, false);
                         }
                     }
                 }
             }
+        }
+    }
+    for ((file, id), list) in missing {
+        let who = name_list(&list, l);
+        let (needs, precisa) = if list.len() == 1 { ("needs", "precisa") } else { ("need", "precisam") };
+        match file {
+            Some(file) => {
+                // The jar's own mod, not the bundled part that was asked for.
+                let name = disabled.iter().find(|d| !d.nested && d.file == file).map_or(file, |d| d.name.as_str());
+                push("error", say(l,
+                    format!("{who} {needs} {name}, which is disabled ({file})."),
+                    format!("{who} {precisa} de {name}, que está desativado ({file}).")),
+                    vec![Fix::Enable { file: file.into() }], true)
+            }
+            None => push("error", say(l,
+                format!("{who} {needs} \"{id}\", which is not installed."),
+                format!("{who} {precisa} de \"{id}\", que não está instalado.")),
+                vec![Fix::Install { id: id.into() }], true),
         }
     }
     out.sort_by_key(|f| f.level != "error");
@@ -685,17 +771,21 @@ fn check_mods(
 // -- crashes ------------------------------------------------------------------
 
 /// Mod names by id and by jar file name, to turn log text into names people know.
+#[derive(Default)]
 struct Names {
     ids: HashMap<String, String>,
     jars: HashMap<String, String>,
+    /// Name to the jar in the mods folder.
+    files: HashMap<String, String>,
 }
 
 impl Names {
     fn new(mods: &[Mod]) -> Names {
-        let mut names = Names { ids: HashMap::new(), jars: HashMap::new() };
+        let mut names = Names::default();
         for m in mods {
             names.ids.entry(m.id.clone()).or_insert_with(|| m.name.clone());
             names.jars.entry(m.jar.to_lowercase()).or_insert_with(|| m.name.clone());
+            names.files.entry(m.name.clone()).or_insert_with(|| m.file.clone());
         }
         names
     }
@@ -910,7 +1000,7 @@ fn find_crash(game: &Path, log: Option<&(String, SystemTime)>, names: &Names, l:
         modified: time.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64),
         old,
         summary,
-        suspects,
+        suspects: suspects.into_iter().map(|name| Suspect { file: names.files.get(&name).cloned(), name }).collect(),
         lines,
     };
     // Part of the last launch: the log names the file, or the log ended right after it.
@@ -941,27 +1031,67 @@ fn find_crash(game: &Path, log: Option<&(String, SystemTime)>, names: &Names, l:
     analyze(&read_lossy(&path)?, true, names, l).map(|found| make(&path, time, true, found))
 }
 
+pub(crate) fn no_game(l: Lang) -> String {
+    l.t(
+        "No mods, logs or crash reports here. Choose the game folder (the one with the mods folder) or the mods folder.",
+        "Não há mods, logs nem relatórios de crash aqui. Escolha a pasta do jogo (a que tem a pasta mods) ou a própria pasta mods.",
+    ).into()
+}
+
+/// The game folder and its mods folder, from a game folder, a launcher instance or a mods folder.
+pub fn locate(folder: &Path) -> Option<(PathBuf, Option<PathBuf>)> {
+    if folder.join("mods").is_dir() {
+        return Some((folder.to_path_buf(), Some(folder.join("mods"))));
+    }
+    // Prism and MultiMC keep the game in a subfolder of the instance.
+    if let Some(inner) = [".minecraft", "minecraft"].iter().map(|s| folder.join(s)).find(|p| p.is_dir()) {
+        return Some(locate(&inner).unwrap_or((inner, None)));
+    }
+    if !jars(folder).is_empty() {
+        return Some((folder.parent().unwrap_or(folder).to_path_buf(), Some(folder.to_path_buf())));
+    }
+    (folder.join("logs").is_dir() || folder.join("crash-reports").is_dir()).then(|| (folder.to_path_buf(), None))
+}
+
+/// Loader, loader version and Minecraft version written when the game was set up: a
+/// modpack's modrinth.index.json (kept by this app) or Prism's mmc-pack.json.
+fn instance_info(game: &Path) -> (String, String, String) {
+    let read = |p: PathBuf| read_lossy(&p).and_then(|t| lenient_json(&t));
+    let mut out = (String::new(), String::new(), String::new());
+    if let Some(index) = read(game.join("modrinth.index.json")) {
+        let d = &index["dependencies"];
+        out.2 = d["minecraft"].as_str().unwrap_or("").into();
+        for (key, loader) in [("neoforge", "neoforge"), ("forge", "forge"), ("fabric-loader", "fabric"), ("quilt-loader", "quilt")] {
+            if let Some(v) = d[key].as_str() {
+                (out.0, out.1) = (loader.into(), v.into());
+            }
+        }
+    } else if let Some(pack) = game.parent().and_then(|p| read(p.join("mmc-pack.json"))) {
+        for c in pack["components"].as_array().into_iter().flatten() {
+            let v = c["version"].as_str().unwrap_or("").to_string();
+            match c["uid"].as_str().unwrap_or("") {
+                "net.minecraft" => out.2 = v,
+                "net.neoforged" => (out.0, out.1) = ("neoforge".into(), v),
+                "net.minecraftforge" => (out.0, out.1) = ("forge".into(), v),
+                "net.fabricmc.fabric-loader" => (out.0, out.1) = ("fabric".into(), v),
+                "org.quiltmc.quilt-loader" => (out.0, out.1) = ("quilt".into(), v),
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
 /// Checks a game folder, or its mods folder, before playing, and explains the last crash.
 pub fn diagnose(folder: &Path, l: Lang) -> Result<Diagnosis, String> {
-    let (game, mods_dir) = if folder.join("mods").is_dir() {
-        (folder.to_path_buf(), Some(folder.join("mods")))
-    } else if !jars(folder).is_empty() {
-        (folder.parent().unwrap_or(folder).to_path_buf(), Some(folder.to_path_buf()))
-    } else if folder.join("logs").is_dir() || folder.join("crash-reports").is_dir() {
-        (folder.to_path_buf(), None)
-    } else {
-        return Err(l.t(
-            "No mods, logs or crash reports here. Choose the game folder (the one with the mods folder) or the mods folder.",
-            "Não há mods, logs nem relatórios de crash aqui. Escolha a pasta do jogo (a que tem a pasta mods) ou a própria pasta mods.",
-        ).into());
-    };
+    let (game, mods_dir) = locate(folder).ok_or_else(|| no_game(l))?;
 
     // Jars are read on all cores; chunks keep the folder order.
     let paths = mods_dir.as_deref().map(jars).unwrap_or_default();
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).min(8);
     let scanned: Vec<_> = std::thread::scope(|s| {
         let workers: Vec<_> = paths.chunks(paths.len().div_ceil(threads).max(1))
-            .map(|chunk| s.spawn(move || chunk.iter().map(read_jar).collect::<Vec<_>>()))
+            .map(|chunk| s.spawn(move || chunk.iter().map(|p| read_jar(p)).collect::<Vec<_>>()))
             .collect();
         workers.into_iter().flat_map(|w| w.join().unwrap_or_default()).collect()
     });
@@ -978,13 +1108,24 @@ pub fn diagnose(folder: &Path, l: Lang) -> Result<Diagnosis, String> {
             }
             None => problems.push(Finding { level: "error", text: say(l,
                 format!("{file} is damaged and cannot be opened. Download it again."),
-                format!("{file} está danificado e não abre. Baixe de novo.")) }),
+                format!("{file} está danificado e não abre. Baixe de novo.")),
+                fixes: vec![Fix::Disable { file }], auto: true }),
         }
     }
+    let disabled: Vec<Mod> = mods_dir.as_deref().map(|d| files_ending(d, ".jar.disabled")).unwrap_or_default().iter()
+        .flat_map(|p| read_jar(p).1.map(|(m, _)| m).unwrap_or_default())
+        .collect();
 
     let log_path = game.join("logs").join("latest.log");
     let log = read_lossy(&log_path).zip(fs::metadata(&log_path).and_then(|m| m.modified()).ok());
-    let (mut loader, loader_version, mut minecraft) = log.as_ref().map(|(text, _)| launch_info(text)).unwrap_or_default();
+    let (mut loader, mut loader_version, mut minecraft) = log.as_ref().map(|(text, _)| launch_info(text)).unwrap_or_default();
+    let setup = instance_info(&game);
+    if loader.is_empty() {
+        (loader, loader_version) = (setup.0, setup.1);
+    }
+    if minecraft.is_empty() {
+        minecraft = setup.2;
+    }
     if minecraft.is_empty() {
         let report = newest(&game.join("crash-reports"), |n| n.ends_with(".txt")).and_then(|(p, _)| read_lossy(&p));
         minecraft = report.as_deref().and_then(|r| r.lines().find_map(|x| x.trim().strip_prefix("Minecraft Version: ")))
@@ -1023,7 +1164,7 @@ pub fn diagnose(folder: &Path, l: Lang) -> Result<Diagnosis, String> {
         }
     }
 
-    problems.extend(check_mods(&mods, &files, &libraries, &loader, &loader_version, &minecraft, guessed, l));
+    problems.extend(check_mods(&mods, &disabled, &files, &libraries, &loader, &loader_version, &minecraft, guessed, l));
     problems.sort_by_key(|f| f.level != "error");
     let crash = find_crash(&game, log.as_ref(), &Names::new(&mods), l);
     Ok(Diagnosis {
@@ -1103,6 +1244,7 @@ mod tests {
             fs::write(game.join("mods").join(name), bytes).unwrap();
         }
         fs::write(game.join("mods").join("broken.jar"), b"not a zip").unwrap();
+        fs::write(game.join("mods").join("off.jar.disabled"), fabric(r#"{"id":"off","name":"Off","version":"3","provides":["ghost"]}"#)).unwrap();
         fs::write(game.join("logs").join("latest.log"), "\
 [10:00:00] [main/INFO]: Loading Minecraft 1.21.1 with Fabric Loader 0.16.9
 [10:00:01] [main/ERROR]: Incompatible mods found!
@@ -1122,17 +1264,54 @@ More details:
         assert!(has("Alpha needs Fabric Loader 0.17+, but this game has 0.16.9"), "{text:#?}");
         assert!(has("Alpha does not work together with Gamma"), "{text:#?}");
         assert!(has("Alpha is installed 2 times (alpha-old.jar, alpha.jar)"), "{text:#?}");
-        assert!(has("Beta needs \"ghost\""), "{text:#?}");
+        assert!(has("Beta needs Off, which is disabled (off.jar.disabled)"), "{text:#?}");
         assert!(has("Neo (neo.jar) is a NeoForge mod, but this game uses Fabric"), "{text:#?}");
         assert!(has("library.jar is not recognized"), "{text:#?}");
         assert!(!has("inner") && !has("minecraft"), "bundled and game dependencies are met: {text:#?}");
+        let fixes = |needle: &str| d.problems.iter().find(|f| f.text.contains(needle)).map(|f| f.fixes.clone()).unwrap();
+        let disable = |f: &str| Fix::Disable { file: f.into() };
+        assert_eq!(fixes("installed 2 times"), [disable("alpha-old.jar")]);
+        assert_eq!(fixes("Beta needs Off"), [Fix::Enable { file: "off.jar.disabled".into() }]);
+        assert_eq!(fixes("broken.jar is damaged"), [disable("broken.jar")]);
+        assert_eq!(fixes("Neo (neo.jar)"), [Fix::Update { file: "neo.jar".into() }, disable("neo.jar")]);
+        assert_eq!(fixes("Alpha needs Beta 2.0+"), [Fix::Update { file: "beta.jar".into() }]);
+        assert_eq!(fixes("does not work together"), [disable("alpha.jar"), disable("gamma.jar")]);
+        let auto = |needle: &str| d.problems.iter().find(|f| f.text.contains(needle)).unwrap().auto;
+        assert!(auto("installed 2 times") && auto("Beta needs Off") && !auto("does not work together") && !auto("Neo (neo.jar)"));
 
         let crash = d.crash.expect("crash");
         assert_eq!(crash.file, Path::new("logs").join("latest.log").display().to_string());
         assert!(crash.summary.contains("incompatible"), "{}", crash.summary);
-        assert_eq!(crash.suspects, ["Alpha", "Beta"]);
+        let suspects: Vec<(&str, Option<&str>)> = crash.suspects.iter().map(|s| (s.name.as_str(), s.file.as_deref())).collect();
+        assert_eq!(suspects, [("Alpha", Some("alpha-old.jar")), ("Beta", Some("beta.jar"))]);
         assert!(crash.lines.iter().any(|x| x.contains("requires version 2.0")), "{:#?}", crash.lines);
         fs::remove_dir_all(&game).unwrap();
+    }
+
+    #[test]
+    fn names() {
+        let list = |n: usize| (1..=n).map(|i| format!("M{i}")).collect::<Vec<_>>();
+        assert_eq!(name_list(&list(1), Lang::En), "M1");
+        assert_eq!(name_list(&list(3), Lang::En), "M1, M2 and M3");
+        assert_eq!(name_list(&list(9), Lang::Pt), "M1, M2 e mais 7");
+    }
+
+    #[test]
+    fn setup_files() {
+        let instance = std::env::temp_dir().join(format!("mrm-instance-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&instance);
+        let game = instance.join(".minecraft");
+        fs::create_dir_all(game.join("mods")).unwrap();
+        fs::write(instance.join("mmc-pack.json"), r#"{"components":[{"uid":"net.minecraft","version":"1.21.1"},{"uid":"net.neoforged","version":"21.1.77"}]}"#).unwrap();
+        // The instance folder leads to its .minecraft.
+        let (found, mods) = locate(&instance).unwrap();
+        assert_eq!((found.as_path(), mods.as_deref()), (game.as_path(), Some(game.join("mods").as_path())));
+        assert_eq!(instance_info(&game), ("neoforge".into(), "21.1.77".into(), "1.21.1".into()));
+        fs::write(game.join("modrinth.index.json"), r#"{"dependencies":{"fabric-loader":"0.16.9","minecraft":"1.21.4"}}"#).unwrap();
+        let d = diagnose(&instance, Lang::En).unwrap();
+        assert_eq!((d.loader.as_str(), d.loader_version.as_str(), d.minecraft.as_str()), ("Fabric", "0.16.9", "1.21.4"));
+        assert!(!d.minecraft_guessed);
+        fs::remove_dir_all(&instance).unwrap();
     }
 
     #[test]
@@ -1140,6 +1319,7 @@ More details:
         let names = Names {
             ids: HashMap::from([("zeta".into(), "Zeta".into()), ("jmi".into(), "JourneyMap Integration".into())]),
             jars: HashMap::from([("jmi-neoforge-1.21.1-1.6.jar".into(), "JourneyMap Integration".into())]),
+            files: HashMap::new(),
         };
         let report = "\
 ---- Minecraft Crash Report ----

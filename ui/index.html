@@ -3,33 +3,151 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Modrinth Collection Downloader</title>
+  <title>Modrinth Manager</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main>
-  <header>
-    <h1>Modrinth Collection Downloader</h1>
-    <div class="row">
-      <button type="button" class="ghost" id="lang">PT</button>
-      <button type="button" class="ghost" id="guide-open" data-t="guide">Guide</button>
-    </div>
-  </header>
-
-  <div class="segmented" role="radiogroup" data-a="view">
-    <label><input type="radio" name="view" value="download" checked><span data-t="viewDownload">Download</span></label>
-    <label><input type="radio" name="view" value="doctor"><span data-t="viewDoctor">Crash check</span></label>
+<header class="bar">
+  <div class="brand"><span class="logo" aria-hidden="true"></span>Modrinth Manager</div>
+  <nav class="tabs" role="tablist" data-a="sections">
+    <button type="button" role="tab" id="tab-collection" aria-controls="collection" data-t="tabCollection">Collections</button>
+    <button type="button" role="tab" id="tab-game" aria-controls="game" data-t="tabGame">Fix my game</button>
+    <button type="button" role="tab" id="tab-packs" aria-controls="packs" data-t="tabPacks">Modpacks</button>
+  </nav>
+  <div class="row">
+    <button type="button" class="ghost" id="lang">PT</button>
+    <button type="button" class="ghost" id="guide-open" data-t="guide">Guide</button>
   </div>
+</header>
 
-  <div class="view" id="download-view">
-  <fieldset id="inputs">
-    <section>
-      <label for="collection" data-t="collection">Collection ID or URL</label>
-      <div class="row">
-        <input id="collection" placeholder="N6yU1DBr" autocomplete="off" spellcheck="false">
-        <button type="button" id="load" data-t="load">Load items</button>
+<!-- Modpacks -->
+<main id="packs" role="tabpanel" aria-labelledby="tab-packs" class="panel split">
+  <section class="pane">
+    <form class="toolbar" id="pack-search">
+      <input type="search" id="pack-query" data-p="searchPacks" autocomplete="off" spellcheck="false">
+      <div class="combo narrow">
+        <input id="pack-mc" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="pack-mc-list" autocomplete="off" spellcheck="false" data-p="anyVersion">
+        <ul id="pack-mc-list" role="listbox" hidden></ul>
       </div>
-      <div id="picker" hidden>
+      <select id="pack-loader" data-a="loader">
+        <option value="" data-t="anyLoader">Any loader</option>
+        <option value="fabric">Fabric</option><option value="neoforge">NeoForge</option><option value="forge">Forge</option><option value="quilt">Quilt</option>
+      </select>
+      <button type="submit" data-t="search">Search</button>
+      <button type="button" class="ghost" id="pack-file" data-t="fromFile">From file</button>
+    </form>
+    <p class="hint" id="pack-status" aria-live="polite"></p>
+    <ul id="pack-results" class="results"></ul>
+  </section>
+
+  <aside class="pane side">
+    <div id="pack-empty" class="stack">
+      <h2 data-t="pickPack">Pick a modpack</h2>
+      <p class="hint" data-t="pickPackHint"></p>
+    </div>
+    <div id="pack-detail" class="stack" hidden>
+      <h2 id="pack-title"></h2>
+      <p class="hint" id="pack-meta"></p>
+      <p id="pack-desc"></p>
+      <div class="field" id="pack-version-field">
+        <label for="pack-version" data-t="packVersion">Version</label>
+        <select id="pack-version"></select>
+      </div>
+      <div class="field">
+        <span class="label" data-t="installInto">Install into</span>
+        <div class="row">
+          <button type="button" id="pack-dest-choose" data-t="choose">Choose folder</button>
+          <output id="pack-dest"></output>
+        </div>
+        <p class="hint" id="pack-dest-hint"></p>
+      </div>
+      <p id="pack-error" class="error" role="alert" hidden></p>
+      <div class="row">
+        <button type="button" class="primary" id="pack-install" data-t="install">Install</button>
+        <button type="button" class="tall danger" id="pack-cancel" data-t="cancel" hidden>Cancel</button>
+      </div>
+    </div>
+    <div class="job" id="pack-job" hidden>
+      <progress max="1" value="0"></progress>
+      <div class="result" aria-live="polite" hidden>
+        <h3></h3>
+        <p class="summary"></p>
+        <p class="hint path"></p>
+        <p class="note"></p>
+        <div class="row actions"></div>
+        <ul class="problems"></ul>
+      </div>
+      <details><summary data-t="log">Activity log</summary><ol class="log"></ol></details>
+    </div>
+  </aside>
+</main>
+
+<!-- Fix my game -->
+<main id="game" role="tabpanel" aria-labelledby="tab-game" class="panel" hidden>
+  <section class="strip" id="game-strip">
+    <div class="field grow">
+      <label for="game-instance" data-t="gamePick">Game</label>
+      <div class="row">
+        <select id="game-instance"></select>
+        <button type="button" id="game-choose" data-t="otherFolder">Other folder</button>
+      </div>
+      <output id="game-path"></output>
+    </div>
+    <div class="field">
+      <label for="game-mc" data-t="mc">Minecraft</label>
+      <div class="combo narrow">
+        <input id="game-mc" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="game-mc-list" autocomplete="off" spellcheck="false" placeholder="1.21.1">
+        <ul id="game-mc-list" role="listbox" hidden></ul>
+      </div>
+    </div>
+    <div class="field">
+      <label for="game-loader">Loader</label>
+      <select id="game-loader">
+        <option value="fabric">Fabric</option><option value="neoforge">NeoForge</option><option value="forge">Forge</option><option value="quilt">Quilt</option>
+      </select>
+    </div>
+    <button type="button" class="primary slim" id="diagnose" data-t="diagnose">Check</button>
+  </section>
+  <p class="hint" id="game-hint" data-t="gameHint"></p>
+  <p id="game-error" class="error" role="alert" hidden></p>
+  <p id="game-status" class="status" aria-live="polite" hidden></p>
+
+  <div class="split even" id="diagnosis" hidden>
+    <section class="pane">
+      <div class="pane-head">
+        <h2 data-t="beforePlaying">Before playing</h2>
+        <button type="button" class="primary slim" id="fix-all" hidden></button>
+      </div>
+      <p class="hint" id="game-info"></p>
+      <ul id="findings" class="findings"></ul>
+    </section>
+    <section class="pane">
+      <div class="pane-head">
+        <h2 data-t="lastCrash">Last crash</h2>
+        <button type="button" class="ghost" id="copy" data-t="copy">Copy report</button>
+      </div>
+      <p class="hint" id="crash-file"></p>
+      <p class="hint" id="crash-old" data-t="oldCrash" hidden></p>
+      <p id="crash-summary" class="lead"></p>
+      <h3 id="crash-likely" data-t="likely" hidden>Likely cause</h3>
+      <ul id="crash-suspects" class="findings"></ul>
+      <ol id="crash-lines" class="code"></ol>
+    </section>
+  </div>
+</main>
+
+<!-- Collections -->
+<main id="collection" role="tabpanel" aria-labelledby="tab-collection" class="panel split" hidden>
+  <section class="pane">
+    <fieldset id="inputs" class="stack">
+      <div class="field">
+        <label for="collection-id" data-t="collectionId">Collection ID or URL</label>
+        <div class="row">
+          <input id="collection-id" placeholder="N6yU1DBr" autocomplete="off" spellcheck="false">
+          <button type="button" id="load" data-t="load">Load items</button>
+        </div>
+      </div>
+      <div id="picker" class="stack" hidden>
         <div class="row">
           <input type="search" id="filter" data-p="filter">
           <button type="button" class="ghost" id="all" data-t="all">All</button>
@@ -38,18 +156,15 @@
         <ul id="items"></ul>
         <p class="hint" id="count"></p>
       </div>
-    </section>
-
-    <section>
       <div class="columns">
-        <div>
-          <label for="version" data-t="version">Minecraft version</label>
+        <div class="field">
+          <label for="version" data-t="mcVersion">Minecraft version</label>
           <div class="combo">
             <input id="version" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="version-list" autocomplete="off" spellcheck="false" placeholder="1.21.1">
             <ul id="version-list" role="listbox" hidden></ul>
           </div>
         </div>
-        <div>
+        <div class="field">
           <label for="loader">Loader</label>
           <div class="combo">
             <input id="loader" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="loader-list" autocomplete="off" spellcheck="false" placeholder="fabric">
@@ -66,9 +181,6 @@
         <label><input type="checkbox" id="dependencies" checked><span data-t="dependencies">Download required dependencies</span></label>
         <label><input type="checkbox" id="stable" checked><span data-t="stable">Prefer stable releases</span></label>
       </div>
-    </section>
-
-    <section>
       <div class="segmented" role="radiogroup" data-a="saveAs">
         <label><input type="radio" name="mode" value="folder" checked><span data-t="folder">Folder</span></label>
         <label><input type="radio" name="mode" value="zip"><span>.zip</span></label>
@@ -79,60 +191,32 @@
         <button type="button" id="choose" data-t="choose">Choose folder</button>
         <output id="destination"></output>
       </div>
-    </section>
-  </fieldset>
-
-  <p id="error" role="alert" hidden></p>
-  <div class="row">
-    <button type="button" class="primary" id="start">Download</button>
-    <button type="button" class="tall" id="check">Check availability</button>
-    <button type="button" class="tall" id="cancel" data-t="cancel" hidden>Cancel</button>
-  </div>
-  <progress id="progress" max="1" value="0" hidden></progress>
-
-  <section id="result" aria-live="polite" hidden>
-    <h2 id="result-title"></h2>
-    <p id="summary"></p>
-    <p class="hint" id="output"></p>
-    <ul id="problems"></ul>
+    </fieldset>
+    <p id="error" class="error" role="alert" hidden></p>
+    <div class="row">
+      <button type="button" class="primary" id="start" data-t="download">Download</button>
+      <button type="button" class="tall" id="check" data-t="check">Check availability</button>
+      <button type="button" class="tall danger" id="cancel" data-t="cancel" hidden>Cancel</button>
+    </div>
   </section>
-
-  <details id="log-box">
-    <summary data-t="log">Activity log</summary>
-    <ol id="log"></ol>
-  </details>
-  </div>
-
-  <div class="view" id="doctor-view" hidden>
-    <section>
-      <label for="game" data-t="gameFolder">Game folder</label>
-      <p class="hint" data-t="gameHint"></p>
-      <div class="row">
-        <button type="button" id="game-choose" data-t="choose">Choose folder</button>
-        <output id="game"></output>
+  <aside class="pane side">
+    <p class="hint" id="collection-empty" data-t="collectionHint"></p>
+    <div class="job" id="collection-job" hidden>
+      <progress max="1" value="0"></progress>
+      <div class="result" aria-live="polite" hidden>
+        <h3></h3>
+        <p class="summary"></p>
+        <p class="hint path"></p>
+        <p class="note"></p>
+        <div class="row actions"></div>
+        <ul class="problems"></ul>
       </div>
-    </section>
-    <p id="doctor-error" role="alert" hidden></p>
-    <button type="button" class="primary" id="diagnose" data-t="diagnose">Check for problems</button>
-
-    <section id="diagnosis" aria-live="polite" hidden>
-      <div id="report">
-        <p class="hint" id="game-info"></p>
-        <h2 data-t="beforePlaying">Before playing</h2>
-        <ul id="findings"></ul>
-        <h2 data-t="lastCrash">Last crash</h2>
-        <p class="hint" id="crash-file"></p>
-        <p class="hint" id="crash-old" data-t="oldCrash" hidden></p>
-        <p id="crash-summary"></p>
-        <p id="crash-suspects"></p>
-        <ol id="crash-lines" class="code"></ol>
-      </div>
-      <div class="row"><button type="button" class="ghost" id="copy" data-t="copy">Copy report</button></div>
-    </section>
-  </div>
-
-  <footer>v2.1.0, BryanKouki. <span data-t="powered">Powered by the Modrinth API.</span></footer>
+      <details><summary data-t="log">Activity log</summary><ol class="log"></ol></details>
+    </div>
+  </aside>
 </main>
+
+<footer>v3.0.0, BryanKouki. <span data-t="powered">Powered by the Modrinth API. Formerly Modrinth Collection Downloader.</span></footer>
 
 <dialog id="guide">
   <p data-t="guideText"></p>
