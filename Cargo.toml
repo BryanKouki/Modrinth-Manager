@@ -1,6 +1,6 @@
 [package]
 name = "modrinth-manager"
-version = "3.1.0"
+version = "3.1.1"
 edition = "2021"
 authors = ["BryanKouki"]
 description = "Install Modrinth modpacks, manage the mods of a game folder and fix what makes it crash"
